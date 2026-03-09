@@ -1,5 +1,6 @@
 """
-BasePage - Các method dùng chung cho tất cả pages.
+ATLAS Framework - BasePage
+Common methods shared across all page objects.
 """
 from playwright.async_api import Page
 from loguru import logger
@@ -33,8 +34,8 @@ class BasePage:
         locator = self.page.locator(selector).first
         await locator.wait_for(state="visible", timeout=self.timeout)
         await locator.click()
-        await self.page.keyboard.press("Control+A")  # Chọn tất cả
-        await locator.fill(value)                    # Ghi đè
+        await self.page.keyboard.press("Control+A")  # Select all
+        await locator.fill(value)                    # Type new value
 
     async def wait_for_text(self, selector: str, timeout: int = None) -> str:
         t = timeout or self.timeout
@@ -57,8 +58,6 @@ class BasePage:
 
     async def wait_network_idle(self, timeout: int = 15000):
         try:
-            await self.page.wait_for_load_state(
-                "networkidle", timeout=timeout
-            )
+            await self.page.wait_for_load_state("networkidle", timeout=timeout)
         except Exception:
             pass

@@ -1,101 +1,92 @@
 """
-Page 2: Nhập kịch bản test
+ATLAS Framework - Page 2: Test Scenario Input
 """
 import streamlit as st
 import pandas as pd
-import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from config import config
 
-st.set_page_config(page_title="Input | SAP Test Hub",
-                   page_icon="📝", layout="wide")
+st.set_page_config(page_title="Input | ATLAS", page_icon="📝", layout="wide")
 
-st.title("📝 Nhập Kịch bản Test")
-st.caption("Mô tả kịch bản test theo 3 cách: text, Excel, hoặc bảng trực tiếp")
+st.title("📝 Input Test Scenario")
+st.caption("Describe your test scenario in 3 ways: free text, Excel upload, or direct table entry. Vietnamese and English are both supported.")
 st.divider()
 
-# ── Chọn phương thức nhập ──────────────────────────────────
+# -- Select input method ------------------------------------------------
 method = st.radio(
-    "Chọn cách nhập kịch bản:",
-    ["📄 Text tự nhiên", "📊 Upload Excel/CSV", "📋 Nhập bảng trực tiếp"],
+    "Select input method:",
+    ["📄 Free Text", "📊 Upload Excel/CSV", "📋 Direct Table Entry"],
     horizontal=True
 )
 st.divider()
 
-ROLES    = config.all_roles
-ACTIONS  = [
+ROLES   = config.all_roles
+ACTIONS = [
     "login", "navigate", "click", "fill_form",
     "select", "submit", "verify", "wait",
     "screenshot", "logout"
 ]
 
-# ── Cách A: Text tự nhiên ──────────────────────────────────
-if method == "📄 Text tự nhiên":
-    st.subheader("📄 Mô tả kịch bản bằng text")
+# -- Method A: Free Text ------------------------------------------------
+if method == "📄 Free Text":
+    st.subheader("📄 Describe Your Test Scenario")
 
     scenario_name = st.text_input(
-        "Tên kịch bản *",
-        placeholder="VD: Full Approval Workflow"
+        "Scenario Name *",
+        placeholder="e.g. Full Approval Workflow"
     )
 
     scenario_text = st.text_area(
-        "Mô tả kịch bản (tiếng Việt hoặc tiếng Anh) *",
+        "Scenario Description (Vietnamese or English) *",
         height=300,
-        placeholder="""VD:
-Kịch bản: Requestor tạo yêu cầu và Approver phê duyệt
-
-- Requestor đăng nhập vào hệ thống
-- Chọn menu Tạo yêu cầu mới
-- Điền tiêu đề: Truy cập báo cáo Q4, loại: Data Access, ưu tiên: High
-- Nhấn Submit, kiểm tra thông báo thành công
-- Approver đăng nhập, vào hàng chờ phê duyệt
-- Tìm request vừa tạo, nhấn Approve
-- Nhập comment: Đã xác nhận
-- Requestor kiểm tra trạng thái = Approved"""
+        placeholder="""Example:
+Requestor logs into SimpleMDG. Click Application to enter the main app.
+Wait for Welcome text. Click My Request menu.
+Enter CR0000015077 into the search field.
+Click action button (...) at end of row.
+Select Copy request from dropdown.
+Verify form fields: Description, Priority, Reason, Other reason."""
     )
 
-    if st.button("📤 Gửi cho AI phân tích", use_container_width=True):
+    if st.button("📤 Send to AI for Analysis", use_container_width=True):
         if not scenario_name or not scenario_text:
-            st.error("Vui lòng điền tên và nội dung kịch bản!")
+            st.error("Please fill in both the scenario name and description!")
         else:
             st.session_state["pending_scenario"] = {
-                "method": "text",
-                "name":   scenario_name,
+                "method":  "text",
+                "name":    scenario_name,
                 "content": scenario_text,
             }
-            st.success("✅ Kịch bản đã được lưu! Vào trang **Generate** để AI phân tích.")
+            st.success("✅ Scenario saved! Go to the **Generate** page for AI analysis.")
 
-# ── Cách B: Upload Excel ───────────────────────────────────
+# -- Method B: Upload Excel ---------------------------------------------
 elif method == "📊 Upload Excel/CSV":
-    st.subheader("📊 Upload file Excel/CSV")
+    st.subheader("📊 Upload Excel/CSV File")
 
-    # Hiển thị template
-    with st.expander("📥 Tải template Excel mẫu"):
+    with st.expander("📥 Download Sample Template"):
         template_df = pd.DataFrame({
             "Step":     [1, 2, 3],
             "Actor":    ["requestor", "requestor", "approver"],
             "Action":   ["login", "fill_form", "approve"],
             "Element":  ["Login Page", "Create Request Form", "Approval Queue"],
             "Input":    ["", "Title=Test Request, Priority=High", "Comment=Approved"],
-            "Expected": ["Dashboard hiển thị", "Status=Pending", "Status=Approved"],
+            "Expected": ["Dashboard visible", "Status=Pending", "Status=Approved"],
             "Notes":    ["", "UI5 form", ""],
         })
         st.dataframe(template_df, use_container_width=True)
-
-        # Tạo file download
         csv_data = template_df.to_csv(index=False).encode("utf-8")
         st.download_button(
-            "⬇️ Download template CSV",
+            "⬇️ Download CSV Template",
             csv_data,
             "scenario_template.csv",
             "text/csv"
         )
 
     uploaded = st.file_uploader(
-        "Upload file Excel (.xlsx) hoặc CSV (.csv)",
+        "Upload Excel (.xlsx) or CSV (.csv)",
         type=["xlsx", "csv"]
     )
 
@@ -106,51 +97,50 @@ elif method == "📊 Upload Excel/CSV":
             else:
                 df = pd.read_excel(uploaded)
 
-            st.success(f"✅ Đọc được {len(df)} bước từ file")
+            st.success(f"✅ Read {len(df)} steps from file")
             st.dataframe(df, use_container_width=True)
 
             scenario_name = st.text_input(
-                "Tên kịch bản",
-                value=uploaded.name.replace(".xlsx","").replace(".csv","")
+                "Scenario Name",
+                value=uploaded.name.replace(".xlsx", "").replace(".csv", "")
             )
 
-            if st.button("📤 Dùng file này", use_container_width=True):
+            if st.button("📤 Use This File", use_container_width=True):
                 st.session_state["pending_scenario"] = {
                     "method":  "excel",
                     "name":    scenario_name,
                     "content": df.to_dict("records"),
                 }
-                st.success("✅ Đã lưu! Vào trang **Generate** để AI xử lý.")
+                st.success("✅ Saved! Go to **Generate** for AI processing.")
 
         except Exception as e:
-            st.error(f"Lỗi đọc file: {e}")
+            st.error(f"Error reading file: {e}")
 
-# ── Cách C: Nhập bảng trực tiếp ───────────────────────────
+# -- Method C: Direct Table Entry ---------------------------------------
 else:
-    st.subheader("📋 Nhập bảng trực tiếp")
+    st.subheader("📋 Direct Table Entry")
 
     scenario_name = st.text_input(
-        "Tên kịch bản *",
-        placeholder="VD: TC001 - Full Approval Workflow"
+        "Scenario Name *",
+        placeholder="e.g. TC001 - Full Approval Workflow"
     )
 
-    # Template bảng mặc định
     if "table_data" not in st.session_state:
         st.session_state.table_data = pd.DataFrame({
             "Step":     [1, 2, 3, 4],
-            "Actor":    ["requestor","requestor","approver","requestor"],
-            "Action":   ["login","fill_form","approve","verify"],
-            "Element":  ["Login Page","Create Request Form","Approval Queue","Dashboard"],
-            "Input":    ["","Title=My Request","Comment=OK",""],
-            "Expected": ["Dashboard","Status=Pending","Status=Approved","Status=Approved"],
+            "Actor":    ["requestor", "requestor", "approver", "requestor"],
+            "Action":   ["login", "fill_form", "approve", "verify"],
+            "Element":  ["Login Page", "Create Request Form", "Approval Queue", "Dashboard"],
+            "Input":    ["", "Title=My Request", "Comment=OK", ""],
+            "Expected": ["Dashboard", "Status=Pending", "Status=Approved", "Status=Approved"],
         })
 
     edited_df = st.data_editor(
         st.session_state.table_data,
         column_config={
             "Step":     st.column_config.NumberColumn("Step", min_value=1),
-            "Actor":    st.column_config.SelectboxColumn("Actor",   options=ROLES),
-            "Action":   st.column_config.SelectboxColumn("Action",  options=ACTIONS),
+            "Actor":    st.column_config.SelectboxColumn("Actor",  options=ROLES),
+            "Action":   st.column_config.SelectboxColumn("Action", options=ACTIONS),
             "Element":  st.column_config.TextColumn("Element/Page"),
             "Input":    st.column_config.TextColumn("Input Data"),
             "Expected": st.column_config.TextColumn("Expected Result"),
@@ -161,7 +151,7 @@ else:
 
     col1, col2 = st.columns(2)
     with col1:
-        if st.button("➕ Thêm dòng", use_container_width=True):
+        if st.button("➕ Add Row", use_container_width=True):
             new_row = pd.DataFrame({
                 "Step":     [len(edited_df) + 1],
                 "Actor":    ["requestor"],
@@ -176,22 +166,22 @@ else:
             st.rerun()
 
     with col2:
-        if st.button("📤 Dùng bảng này", use_container_width=True):
+        if st.button("📤 Use This Table", use_container_width=True):
             if not scenario_name:
-                st.error("Vui lòng nhập tên kịch bản!")
+                st.error("Please enter a scenario name!")
             else:
                 st.session_state["pending_scenario"] = {
                     "method":  "table",
                     "name":    scenario_name,
                     "content": edited_df.to_dict("records"),
                 }
-                st.success("✅ Đã lưu! Vào trang **Generate** để AI xử lý.")
+                st.success("✅ Saved! Go to **Generate** for AI processing.")
 
-# ── Hiển thị scenario đang chờ ────────────────────────────
+# -- Pending scenario indicator -----------------------------------------
 if "pending_scenario" in st.session_state:
     st.divider()
     sc = st.session_state["pending_scenario"]
     st.info(
-        f"📌 Kịch bản đang chờ xử lý: **{sc['name']}** "
-        f"(nhập bằng {sc['method']}) → Vào trang **Generate**"
+        f"📌 Pending scenario: **{sc['name']}** "
+        f"(input via {sc['method']}) → Go to **Generate**"
     )

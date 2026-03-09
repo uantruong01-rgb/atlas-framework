@@ -1,128 +1,112 @@
 """
-SAP BTP Test Hub - Main Streamlit App
-Chạy: streamlit run app/streamlit_app.py
+ATLAS Framework - Main Streamlit Application
+Run: streamlit run app/streamlit_app.py
 """
 
 import streamlit as st
 from pathlib import Path
 import sys
 
-# Thêm root vào Python path để import config, agents...
+# Add root to Python path for imports
 ROOT_DIR = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT_DIR))
 
 from config import config
 
-# ── Cấu hình trang ─────────────────────────────────────────
+# -- Page configuration -------------------------------------------------
 st.set_page_config(
-    page_title="SAP BTP Test Hub",
-    page_icon="🧪",
+    page_title="ATLAS | SAP BTP Test Automation",
+    page_icon="🤖",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# ── CSS tùy chỉnh ──────────────────────────────────────────
+# -- Custom CSS ---------------------------------------------------------
 st.markdown("""
 <style>
-    /* Sidebar */
-    .css-1d391kg { background-color: #003D8F; }
-
-    /* Metric cards */
     div[data-testid="metric-container"] {
-        background-color: #f0f4ff;
-        border: 1px solid #0070F2;
+        background-color: #f0f7ff;
+        border: 1px solid #1565c0;
         border-radius: 8px;
         padding: 12px;
     }
-
-    /* Buttons */
     .stButton > button {
-        background-color: #0070F2;
+        background-color: #1565c0;
         color: white;
         border-radius: 6px;
         border: none;
         padding: 8px 20px;
     }
     .stButton > button:hover {
-        background-color: #003D8F;
+        background-color: #0d47a1;
     }
-
-    /* Status badges */
-    .badge-ok      { background:#e8f5e9; color:#2e7d32;
-                     padding:3px 10px; border-radius:12px;
-                     font-size:13px; font-weight:600; }
-    .badge-warn    { background:#fff3e0; color:#e65100;
-                     padding:3px 10px; border-radius:12px;
-                     font-size:13px; font-weight:600; }
-    .badge-error   { background:#ffebee; color:#c62828;
-                     padding:3px 10px; border-radius:12px;
-                     font-size:13px; font-weight:600; }
+    .badge-ok    { background:#e8f5e9; color:#2e7d32;
+                   padding:3px 10px; border-radius:12px;
+                   font-size:13px; font-weight:600; }
+    .badge-warn  { background:#fff3e0; color:#e65100;
+                   padding:3px 10px; border-radius:12px;
+                   font-size:13px; font-weight:600; }
+    .badge-error { background:#ffebee; color:#c62828;
+                   padding:3px 10px; border-radius:12px;
+                   font-size:13px; font-weight:600; }
 </style>
 """, unsafe_allow_html=True)
 
 
-# ── Sidebar ────────────────────────────────────────────────
+# -- Sidebar ------------------------------------------------------------
 with st.sidebar:
-    st.image("https://www.sap.com/dam/application/shared/logos/sap-logo-svg.svg",
-             width=80)
-    st.title("SAP BTP Test Hub")
-    st.caption("AI-Powered Test Automation")
+    st.markdown("""
+    <div style="text-align:center; padding: 10px 0 5px 0;">
+        <span style="font-size:36px">🤖</span>
+        <div style="font-size:22px; font-weight:900; color:#1565c0; letter-spacing:3px;">ATLAS</div>
+        <div style="font-size:9px; color:#0d9e6e; letter-spacing:1.5px;">AUTOMATED TESTING & LEARNING AGENT SYSTEM</div>
+    </div>
+    """, unsafe_allow_html=True)
     st.divider()
 
-    # Trạng thái hệ thống
+    # System status
     st.subheader("⚡ System Status")
 
-    # Kiểm tra config
     validation = config.validate()
-    sap_ok      = validation.get("SAP_BTP_BASE_URL", False)
-    groq_ok     = validation.get("GROQ_API_KEY", False)
-    creds_ok    = all(
+    sap_ok   = validation.get("SAP_BTP_BASE_URL", False)
+    groq_ok  = validation.get("GROQ_API_KEY", False)
+    creds_ok = all(
         validation.get(f"{r.upper()}_USERNAME", False)
         for r in config.all_roles
     )
 
     col1, col2 = st.columns(2)
     with col1:
-        if sap_ok:
-            st.success("SAP ✓")
-        else:
-            st.error("SAP ✗")
-        if groq_ok:
-            st.success("AI ✓")
-        else:
-            st.error("AI ✗")
+        st.success("SAP ✓") if sap_ok  else st.error("SAP ✗")
+        st.success("AI ✓")  if groq_ok else st.error("AI ✗")
     with col2:
-        if creds_ok:
-            st.success("Users ✓")
-        else:
-            st.warning("Users !")
+        st.success("Users ✓") if creds_ok else st.warning("Users !")
 
     st.divider()
 
-    # Environment info
-    st.caption(f"🌍 Env: `{config.test_environment.upper()}`")
+    st.caption(f"🌐 Env: `{config.test_environment.upper()}`")
     st.caption(f"🤖 LLM: `{config.primary_llm_provider}`")
     st.caption(f"🖥️ Headless: `{config.is_headless}`")
 
     st.divider()
-    st.caption("v1.0.0 | Phase 1")
+    st.caption("ATLAS v1.0.0 | Laidon Consulting")
 
 
-# ── Main Page ──────────────────────────────────────────────
-st.title("🧪 SAP BTP Test Hub")
-st.markdown("**AI-Powered Playwright Test Automation**")
+# -- Main Page ----------------------------------------------------------
+st.title("🤖 ATLAS Framework")
+st.markdown("**AI-Powered Playwright Test Automation for SAP BTP**")
 st.divider()
 
 # Quick stats
 col1, col2, col3, col4 = st.columns(4)
 with col1:
-    st.metric("📁 Projects", "0", help="Số dự án đã tạo")
+    st.metric("📁 Projects", "0")
 with col2:
-    st.metric("📋 Test Cases", "0", help="Tổng số test cases")
+    st.metric("📋 Test Cases", "0")
 with col3:
-    st.metric("✅ Passed", "0", help="Test cases đã pass")
+    st.metric("✅ Passed", "0")
 with col4:
-    st.metric("❌ Failed", "0", help="Test cases đã fail")
+    st.metric("❌ Failed", "0")
 
 st.divider()
 
@@ -130,11 +114,11 @@ st.divider()
 st.subheader("🔄 Workflow")
 
 steps = [
-    ("1️⃣", "Projects",   "Tạo và quản lý dự án test",          "📁"),
-    ("2️⃣", "Input",      "Nhập kịch bản test",                  "📝"),
-    ("3️⃣", "Generate",   "AI tự động sinh Playwright code",     "🤖"),
-    ("4️⃣", "Review",     "Review và approve code",              "👀"),
-    ("5️⃣", "Run",        "Chạy test và xem báo cáo",            "▶️"),
+    ("1️⃣", "Projects",  "Create and manage test projects",       "📁"),
+    ("2️⃣", "Input",     "Enter test scenario",                   "📝"),
+    ("3️⃣", "Generate",  "AI generates Playwright code",          "🤖"),
+    ("4️⃣", "Review",    "Review and approve generated code",     "👀"),
+    ("5️⃣", "Run",       "Execute tests and view reports",        "▶️"),
 ]
 
 cols = st.columns(5)
@@ -144,21 +128,21 @@ for i, (num, name, desc, icon) in enumerate(steps):
         <div style="
             text-align:center;
             padding:16px 8px;
-            background:#f0f4ff;
+            background:linear-gradient(135deg,#f0f7ff,#f0fff8);
             border-radius:10px;
-            border:1px solid #0070F2;
+            border:1px solid #1565c0;
             height:130px;
         ">
             <div style="font-size:28px">{icon}</div>
-            <div style="font-weight:700;color:#003D8F;
+            <div style="font-weight:700;color:#1565c0;
                         margin:6px 0 4px">{name}</div>
-            <div style="font-size:12px;color:#666">{desc}</div>
+            <div style="font-size:12px;color:#555">{desc}</div>
         </div>
         """, unsafe_allow_html=True)
 
 st.divider()
 
-# Config status chi tiết
+# Configuration status
 st.subheader("⚙️ Configuration Status")
 
 tab1, tab2, tab3 = st.tabs(["SAP & Users", "AI Providers", "Playwright"])
@@ -169,64 +153,54 @@ with tab1:
         st.markdown("**SAP BTP**")
         for key in ["SAP_BTP_BASE_URL", "SAP_IDP_URL"]:
             ok = validation.get(key, False)
-            icon = "✅" if ok else "❌"
-            st.markdown(f"{icon} `{key}`")
+            st.markdown(f"{'✅' if ok else '❌'} `{key}`")
 
     with col2:
         st.markdown("**User Credentials**")
         for role in config.all_roles:
             prefix = role.upper()
-            u_ok = validation.get(f"{prefix}_USERNAME", False)
-            p_ok = validation.get(f"{prefix}_PASSWORD", False)
-            ok   = u_ok and p_ok
-            icon = "✅" if ok else "❌"
-            st.markdown(f"{icon} `{role.capitalize()}`")
+            ok = validation.get(f"{prefix}_USERNAME", False) and \
+                 validation.get(f"{prefix}_PASSWORD", False)
+            st.markdown(f"{'✅' if ok else '❌'} `{role.capitalize()}`")
 
 with tab2:
     providers = {
-        "Groq (Primary)":       "GROQ_API_KEY",
-        "Google Gemini":        "GEMINI_API_KEY",
-        "OpenRouter":           "OPENROUTER_API_KEY",
+        "Groq (Primary)": "GROQ_API_KEY",
+        "Google Gemini":  "GEMINI_API_KEY",
+        "OpenRouter":     "OPENROUTER_API_KEY",
     }
     for name, key in providers.items():
         ok   = validation.get(key, False)
-        icon = "✅" if ok else "⚠️"
-        note = "" if ok else " *(chưa cấu hình)*"
-        st.markdown(f"{icon} **{name}**{note}")
+        note = "" if ok else " *(not configured)*"
+        st.markdown(f"{'✅' if ok else '⚠️'} **{name}**{note}")
 
-    st.info(
-        "💡 Ollama (local) không cần API key — "
-        "cài từ https://ollama.com nếu muốn dùng offline"
-    )
+    st.info("💡 Ollama (local) requires no API key -- install from https://ollama.com for offline use")
 
 with tab3:
     st.markdown(f"- **Headless mode:** `{config.is_headless}`")
     st.markdown(f"- **Slow motion:** `{config.slow_mo}ms`")
     st.markdown(f"- **Default timeout:** `{config.default_timeout}ms`")
-    st.info(
-        "💡 Đặt `PLAYWRIGHT_HEADLESS=false` trong .env "
-        "để thấy browser chạy trực tiếp"
-    )
+    st.info("💡 Set `PLAYWRIGHT_HEADLESS=false` in .env to see the browser running live")
 
 st.divider()
 
 # Getting started guide
-with st.expander("🚀 Hướng dẫn bắt đầu", expanded=not sap_ok):
+with st.expander("🚀 Getting Started", expanded=not sap_ok):
     st.markdown("""
-    **Bước 1:** Điền thông tin vào file `.env`
+**Step 1:** Fill in your `.env` file
 ```
-    SAP_BTP_BASE_URL=https://your-app.cfapps.region.hana.ondemand.com
-    SAP_IDP_URL=https://your-account.authentication.region.hana.ondemand.com
-    GROQ_API_KEY=gsk_...
-```
-
-    **Bước 2:** Điền credentials 4 roles
-```
-    REQUESTOR_USERNAME=...
-    APPROVER_USERNAME=...
-    STEWARD_USERNAME=...
-    ADMIN_USERNAME=...
+SAP_BTP_BASE_URL=https://your-app.cfapps.region.hana.ondemand.com
+SAP_IDP_URL=https://your-account.authentication.region.hana.ondemand.com
+GROQ_API_KEY=gsk_...
 ```
 
-    **Bước 3:** Vào trang **Projects** để tạo dự án đầu tiên
+**Step 2:** Fill in credentials for all 4 roles
+```
+REQUESTOR_USERNAME=...
+APPROVER_USERNAME=...
+STEWARD_USERNAME=...
+ADMIN_USERNAME=...
+```
+
+**Step 3:** Go to **Projects** to create your first project
     """)

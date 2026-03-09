@@ -1,5 +1,6 @@
 """
-RequestorPage - Tất cả actions của Requestor trên SimpleMDG.
+ATLAS Framework - RequestorPage
+All Requestor actions on SimpleMDG.
 """
 from playwright.async_api import Page
 from loguru import logger
@@ -17,35 +18,35 @@ class RequestorPage(BasePage):
     def __init__(self, page: Page):
         super().__init__(page, "requestor")
 
-    # ── Bước 1: Vào trang Application ─────────────────────
+    # -- Step 1: Enter the Application ----------------------------------
     async def click_application(self):
         """
-        Click nút 'Application' (màu xanh lá) trên trang chủ.
-        Chờ trang main load xong bằng cách đợi Welcome text.
+        Click the green 'Application' button on the home page.
+        Waits for the main app to load by checking the Welcome text.
         """
         logger.info("[requestor] Clicking Application button...")
         await self.click(HOME["app_button"], "Application button")
 
-        # Chờ trang main/index.html load
+        # Wait for main/index.html to load
         await self.page.wait_for_url("**/main/index.html**", timeout=30000)
 
-        # SAP UI5 tải khá lâu — chờ Welcome text xuất hiện
+        # SAP UI5 loads slowly -- wait for Welcome text
         logger.info("[requestor] Waiting for Welcome text (app load)...")
         welcome = await self.wait_for_text(
             MAIN["welcome_text"],
-            timeout=60000   # SAP BTP có thể tải tới 60 giây
+            timeout=60000   # SAP BTP can take up to 60 seconds
         )
         logger.success(f"[requestor] App loaded: '{welcome}'")
         await self.screenshot("01_main_dashboard")
         return welcome
 
-    # ── Bước 2: Click menu My Request ─────────────────────
+    # -- Step 2: Navigate to My Request ---------------------------------
     async def go_to_my_request(self):
-        """Click menu 'My Request' trên top navigation."""
+        """Click the 'My Request' item in the top navigation menu."""
         logger.info("[requestor] Navigating to My Request...")
         await self.click(MAIN["menu_my_request"], "My Request menu")
 
-        # Chờ trang My Request load — đợi search field xuất hiện
+        # Wait for My Request page -- search field must be visible
         await self.page.wait_for_selector(
             MY_REQUEST["search_input"],
             timeout=30000,
@@ -55,11 +56,11 @@ class RequestorPage(BasePage):
         logger.success("[requestor] My Request page loaded")
         await self.screenshot("02_my_request_page")
 
-    # ── Bước 3: Tìm kiếm CR ───────────────────────────────
+    # -- Step 3: Search for a CR ----------------------------------------
     async def search_cr(self, cr_number: str):
         """
-        Nhập CR number vào ô tìm kiếm và nhấn Enter.
-        Chờ kết quả xuất hiện.
+        Type CR number into the search field and press Enter.
+        Waits for results to appear.
         """
         logger.info(f"[requestor] Searching for: {cr_number}")
 
@@ -69,35 +70,36 @@ class RequestorPage(BasePage):
             "CR search field"
         )
 
-        # Nhấn Enter để search
         await self.page.keyboard.press("Enter")
 
-        # Chờ kết quả load
+        # Wait for results to load
         await self.wait_network_idle(timeout=15000)
         await self.page.wait_for_timeout(1500)
 
         logger.success(f"[requestor] Search completed for: {cr_number}")
         await self.screenshot("03_search_result")
 
-    # ── Bước 4: Click action button "..." ─────────────────
+    # -- Step 4: Click action button "..." ------------------------------
     async def click_action_menu(self):
         """
-        Click nút '...' ở cuối dòng kết quả đầu tiên.
-        SAP UI5 dùng dynamic ID nên tìm bằng text '...'
+        Click the '...' button at the end of the first result row.
+        SAP UI5 uses dynamic IDs so we find it by text content.
         """
         logger.info("[requestor] Clicking action menu (...)")
 
-        # Chờ action button xuất hiện
-        await self.page.wait_for_selector(
-            MY_REQUEST["action_button"],
-            timeout=15000,
-            state="visible"
-        )
+        # Wait for SAP table busy indicator to disappear
+        await self.page.wait_for_timeout(500)
+        try:
+            await self.page.wait_for_selector(
+                '#__xmlview2--tableMyRequests-busyIndicator',
+                state="hidden", timeout=15000
+            )
+        except Exception:
+            pass
+        await self.page.wait_for_timeout(500)
 
-        # Click vào action button đầu tiên trong danh sách
-        buttons = await self.page.query_selector_all(
-            MY_REQUEST["action_button"]
-        )
+        # Click the first action button in the list
+        buttons = await self.page.query_selector_all(MY_REQUEST["action_button"])
 
         if not buttons:
             raise Exception("Action button '...' not found!")
@@ -105,7 +107,7 @@ class RequestorPage(BasePage):
         await buttons[0].click()
         logger.info("[requestor] Action menu opened")
 
-        # Chờ dropdown menu xuất hiện
+        # Wait for dropdown to appear
         await self.page.wait_for_selector(
             MY_REQUEST["copy_request"],
             timeout=10000,
@@ -113,41 +115,40 @@ class RequestorPage(BasePage):
         )
         await self.screenshot("04_action_menu_open")
 
-    # ── Bước 5: Click "Copy request" ──────────────────────
+    # -- Step 5: Click "Copy request" -----------------------------------
     async def click_copy_request(self):
-        """Click 'Copy request' trong dropdown menu."""
+        """Click 'Copy request' from the dropdown menu."""
         logger.info("[requestor] Clicking 'Copy request'...")
         await self.click(MY_REQUEST["copy_request"], "Copy request")
 
-        # Chờ form mới xuất hiện
+        # Wait for the copy form to appear
         await self.wait_network_idle(timeout=20000)
         await self.page.wait_for_timeout(2000)
 
         logger.success("[requestor] Copy request form opened")
         await self.screenshot("05_copy_request_form")
 
-    # ── Bước 6: Verify form fields ────────────────────────
+    # -- Step 6: Verify form fields -------------------------------------
     async def verify_copy_form_fields(self) -> dict:
         """
-        Kiểm tra form Copy Request có đủ 4 fields.
-        Selectors confirmed từ UI inspection của SimpleMDG.
-        
+        Check that the Copy Request form has all 4 required fields.
+        Selectors confirmed from SimpleMDG UI inspection.
+
         SAP UI5 structure:
         - Description  : textarea[id*="idRqDescInput"]
         - Priority     : span[id*="idPriorityCombo-labelText"]
         - Reason       : span[id*="idReasonCombo-labelText"]
-        - Other reason : textarea[id*="area0-inner"] hoặc thứ 2 trong form
+        - Other reason : textarea[id*="area0-inner"]
         """
         logger.info("[requestor] Verifying copy request form fields...")
 
-        # Chờ form load hoàn toàn
+        # Wait for form to fully load
         await self.page.wait_for_timeout(2000)
         await self.wait_network_idle(timeout=15000)
 
         results = {}
 
-        # Selectors confirmed từ SimpleMDG HTML inspection
-        # Dùng [id*=] để tránh dependency vào số động (__xmlview4, __xmlview5...)
+        # Use [id*=] to avoid dependency on dynamic view numbers
         fields_to_check = [
             ("Description", [
                 'textarea[id*="idRqDescInput"]',        # Confirmed ✓
@@ -167,7 +168,6 @@ class RequestorPage(BasePage):
             ("Other reason", [
                 'textarea[id*="area0-inner"]',           # Confirmed ✓
                 'textarea[id*="area0"]',
-                # Fallback: textarea thứ 2 trong form
             ]),
         ]
 

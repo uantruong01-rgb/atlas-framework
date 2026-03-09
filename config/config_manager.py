@@ -1,24 +1,23 @@
 """
-SAP BTP Test Hub - Configuration Manager
-Đọc .env và cung cấp config cho toàn bộ hệ thống.
-Dùng Singleton pattern - chỉ load 1 lần duy nhất.
+ATLAS Framework - Configuration Manager
+Reads .env and provides config for the entire system.
+Uses Singleton pattern - loads only once.
 """
 
 import os
-import re
 from pathlib import Path
 from dotenv import load_dotenv
 from loguru import logger
 
-# ── Đường dẫn gốc project ──────────────────────────────────
+# -- Project root path --------------------------------------------------
 ROOT_DIR = Path(__file__).parent.parent  # D:\sap-test-hub
 ENV_FILE = ROOT_DIR / ".env"
 
 
 class ConfigManager:
     """
-    Singleton: gọi config = ConfigManager() ở bất kỳ đâu
-    đều nhận cùng 1 instance đã được load sẵn.
+    Singleton: call config = ConfigManager() anywhere
+    and receive the same pre-loaded instance.
     """
     _instance = None
     _initialized = False
@@ -32,11 +31,10 @@ class ConfigManager:
         if self._initialized:
             return
 
-        # Load .env file
         if not ENV_FILE.exists():
             raise FileNotFoundError(
                 f".env file not found at: {ENV_FILE}\n"
-                "Hãy tạo file .env từ template trước khi chạy."
+                "Please create the .env file from the template before running."
             )
 
         load_dotenv(ENV_FILE)
@@ -60,12 +58,12 @@ class ConfigManager:
         return os.getenv("TEST_ENVIRONMENT", "dev")
 
     # =========================================================
-    # User Credentials — 4 Roles
+    # User Credentials -- 4 Roles
     # =========================================================
 
     def get_credentials(self, role: str) -> dict:
         """
-        Trả về username/password cho role chỉ định.
+        Return username/password for the specified role.
         role: 'requestor' | 'approver' | 'steward' | 'admin'
         """
         role = role.lower().strip()
@@ -73,8 +71,8 @@ class ConfigManager:
 
         if role not in allowed:
             raise ValueError(
-                f"Role '{role}' không hợp lệ. "
-                f"Phải là một trong: {allowed}"
+                f"Role '{role}' is not valid. "
+                f"Must be one of: {allowed}"
             )
 
         prefix = role.upper()
@@ -83,8 +81,8 @@ class ConfigManager:
 
         if not username or not password:
             logger.warning(
-                f"Credentials chưa được cấu hình cho role '{role}'. "
-                f"Hãy điền {prefix}_USERNAME và {prefix}_PASSWORD vào .env"
+                f"Credentials not configured for role '{role}'. "
+                f"Please set {prefix}_USERNAME and {prefix}_PASSWORD in .env"
             )
 
         return {
@@ -123,14 +121,14 @@ class ConfigManager:
 
     def get_llm_config(self, provider: str = None) -> dict:
         """
-        Trả về config dict theo format Autogen 0.7.x.
-        Tự động chọn provider nếu không truyền vào.
+        Return config dict for the specified LLM provider.
+        Auto-selects primary provider if none specified.
         """
         provider = provider or self.primary_llm_provider
 
         configs = {
             "groq": {
-                "model":    "llama-3.3-70b-versatile",
+                "model":    self.primary_llm_model,
                 "api_key":  self.groq_api_key,
                 "base_url": "https://api.groq.com/openai/v1",
                 "api_type": "openai",
@@ -155,19 +153,13 @@ class ConfigManager:
         }
 
         if provider not in configs:
-            logger.warning(
-                f"Provider '{provider}' không tìm thấy. "
-                f"Dùng 'groq' thay thế."
-            )
+            logger.warning(f"Provider '{provider}' not found. Using 'groq'.")
             provider = "groq"
 
         cfg = configs[provider]
 
-        # Kiểm tra API key có tồn tại không
         if provider != "ollama" and not cfg.get("api_key"):
-            logger.warning(
-                f"API key cho '{provider}' chưa được cấu hình trong .env"
-            )
+            logger.warning(f"API key for '{provider}' not configured in .env")
 
         return cfg
 
@@ -189,7 +181,7 @@ class ConfigManager:
         return int(os.getenv("PLAYWRIGHT_TIMEOUT", "30000"))
 
     # =========================================================
-    # Đường dẫn thư mục
+    # Directory Paths
     # =========================================================
 
     @property
@@ -241,19 +233,20 @@ class ConfigManager:
         return os.getenv("LOG_LEVEL", "INFO").upper()
 
     # =========================================================
-    # Helper nội bộ
+    # Internal Helpers
     # =========================================================
 
     def _require(self, key: str) -> str:
-        """Đọc biến môi trường bắt buộc — raise lỗi nếu trống."""
+        """Read a required environment variable -- raise error if empty."""
         value = os.getenv(key, "")
         if not value:
             raise ValueError(
-                f"Biến môi trường '{key}' chưa được cấu hình. "
-                f"Hãy điền vào file .env"
+                f"Required environment variable '{key}' is not configured. "
+                f"Please set it in the .env file."
             )
         return value
-    # ── Shortcut properties cho AI-generated code ─────────
+
+    # -- Shortcut properties for AI-generated code --
     @property
     def requestor_username(self) -> str:
         return self.get_credentials("requestor")["username"]
@@ -288,34 +281,31 @@ class ConfigManager:
 
     def validate(self) -> dict:
         """
-        Kiểm tra toàn bộ config có đủ không.
-        Trả về dict với kết quả từng mục.
-        Dùng để hiển thị trên Streamlit UI.
+        Check that all required config values are present.
+        Returns a dict with pass/fail for each item.
+        Used to display status on the Streamlit UI.
         """
         results = {}
 
-        # SAP BTP
         results["SAP_BTP_BASE_URL"] = bool(os.getenv("SAP_BTP_BASE_URL"))
         results["SAP_IDP_URL"]      = bool(os.getenv("SAP_IDP_URL"))
 
-        # Credentials
         for role in self.all_roles:
             prefix = role.upper()
             results[f"{prefix}_USERNAME"] = bool(os.getenv(f"{prefix}_USERNAME"))
             results[f"{prefix}_PASSWORD"] = bool(os.getenv(f"{prefix}_PASSWORD"))
 
-        # AI Keys
-        results["GROQ_API_KEY"]        = bool(self.groq_api_key)
-        results["GEMINI_API_KEY"]      = bool(self.gemini_api_key)
-        results["OPENROUTER_API_KEY"]  = bool(self.openrouter_api_key)
+        results["GROQ_API_KEY"]       = bool(self.groq_api_key)
+        results["GEMINI_API_KEY"]     = bool(self.gemini_api_key)
+        results["OPENROUTER_API_KEY"] = bool(self.openrouter_api_key)
 
         return results
 
     def summary(self) -> str:
-        """In tóm tắt config ra console — dùng để debug."""
+        """Print config summary to console -- useful for debugging."""
         lines = [
             "=" * 50,
-            "  SAP BTP TEST HUB - CONFIG SUMMARY",
+            "  ATLAS FRAMEWORK - CONFIG SUMMARY",
             "=" * 50,
             f"  Environment : {self.test_environment}",
             f"  SAP URL     : {os.getenv('SAP_BTP_BASE_URL', 'NOT SET')}",
@@ -336,5 +326,5 @@ class ConfigManager:
         return "\n".join(lines)
 
 
-# ── Singleton instance — import và dùng trực tiếp ──────────
+# -- Singleton instance -- import and use directly ----------
 config = ConfigManager()

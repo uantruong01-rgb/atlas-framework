@@ -1,7 +1,7 @@
 """
-Test Runner — chạy generated test files và thu thập kết quả.
+ATLAS Framework - Test Runner
+Runs generated test files and collects results.
 """
-import asyncio
 import subprocess
 import sys
 import time
@@ -36,19 +36,19 @@ class TestResult:
             "status":     self.status,
             "duration":   round(self.duration, 1),
             "started_at": self.started_at.isoformat() if self.started_at else None,
-            "output":     self.output[-3000:],  # giới hạn 3000 chars
+            "output":     self.output[-3000:],  # limit to 3000 chars
         }
 
 
 class TestRunner:
-    """Chạy test files và thu thập kết quả."""
+    """Runs test files and collects results."""
 
     def __init__(self):
         self.generated_dir = config.projects_dir / "generated"
         self.generated_dir.mkdir(parents=True, exist_ok=True)
 
     def list_tests(self) -> list[dict]:
-        """Liệt kê tất cả test files đã lưu."""
+        """List all saved test files."""
         tests = []
         for f in sorted(self.generated_dir.glob("test_*.py")):
             tests.append({
@@ -61,14 +61,14 @@ class TestRunner:
         return tests
 
     def get_test_code(self, filename: str) -> str:
-        """Đọc code của 1 test file."""
+        """Read the code of a test file."""
         path = self.generated_dir / filename
         if path.exists():
             return path.read_text(encoding="utf-8")
         return ""
 
     def delete_test(self, filename: str) -> bool:
-        """Xóa 1 test file."""
+        """Delete a test file."""
         path = self.generated_dir / filename
         if path.exists():
             path.unlink()
@@ -82,8 +82,8 @@ class TestRunner:
         timeout: int = 300,
     ) -> TestResult:
         """
-        Chạy 1 test file, trả về TestResult.
-        on_output: callback nhận từng dòng output realtime.
+        Run a single test file and return a TestResult.
+        on_output: callback that receives each output line in real time.
         """
         path = self.generated_dir / filename
         test_id = path.stem.replace("test_", "").upper()
@@ -94,7 +94,7 @@ class TestRunner:
             result.output = f"File not found: {path}"
             return result
 
-        # Xóa screenshots cũ trước khi chạy
+        # Clear old screenshots before running
         self._clear_screenshots()
 
         result.status     = "running"
@@ -125,7 +125,6 @@ class TestRunner:
             result.duration = time.time() - start_time
             result.ended_at = datetime.now()
 
-            # Xác định pass/fail
             if proc.returncode == 0:
                 result.status = "passed"
                 logger.success(f"✅ {test_id} PASSED ({result.duration:.1f}s)")
@@ -146,7 +145,7 @@ class TestRunner:
             result.duration = time.time() - start_time
             result.ended_at = datetime.now()
 
-        # Thu thập screenshots sau khi chạy
+        # Collect screenshots after run
         result.screenshots = sorted(
             config.screenshots_dir.glob("*.png"),
             key=lambda x: x.stat().st_mtime,
@@ -160,7 +159,7 @@ class TestRunner:
         on_result: Optional[Callable[[TestResult], None]] = None,
         timeout: int = 300,
     ) -> list[TestResult]:
-        """Chạy nhiều tests tuần tự."""
+        """Run multiple tests sequentially."""
         results = []
         for filename in filenames:
             result = self.run_test(filename, timeout=timeout)
@@ -170,7 +169,7 @@ class TestRunner:
         return results
 
     def _clear_screenshots(self):
-        """Xóa screenshots cũ."""
+        """Delete old screenshot files."""
         for f in config.screenshots_dir.glob("*.png"):
             try:
                 f.unlink()

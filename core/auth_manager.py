@@ -1,7 +1,7 @@
 """
-SAP BTP Test Hub - Authentication Manager
-Xử lý SAP IDP login với SSO redirect chain (2-3 bước).
-Lưu session state để tái sử dụng, tránh login lại nhiều lần.
+ATLAS Framework - Authentication Manager
+Handles SAP IDP login with SSO redirect chain (2-3 steps).
+Saves session state for reuse to avoid repeated logins.
 """
 
 import json
@@ -20,25 +20,25 @@ from config import config
 
 class AuthManager:
     """
-    Quản lý authentication cho 4 roles.
+    Manages authentication for 4 roles.
 
-    Cách dùng:
+    Usage:
         auth = AuthManager()
         success = await auth.login_role("requestor")
         if success:
             print("Login OK!")
     """
 
-    # Các pattern URL để nhận biết đang ở trang login SAP IDP
+    # URL patterns to identify SAP IDP login page
     LOGIN_URL_PATTERNS = [
         "/login", "/saml", "/oauth", "/auth",
         "authentication", "sso", "signin",
         "logon", "idp", "identity"
     ]
 
-    # ── SAP IAS (Identity Authentication Service) selectors ──
-    # Confirmed từ: aecawiatr.accounts.ondemand.com
-    # Flow: Email → Continue button → Password → Continue button
+    # SAP IAS (Identity Authentication Service) selectors
+    # Confirmed from: aecawiatr.accounts.ondemand.com
+    # Flow: Email -> Continue button -> Password -> Continue button
 
     USERNAME_SELECTORS = [
         '#j_username',                              # SAP IAS confirmed
@@ -49,7 +49,7 @@ class AuthManager:
     ]
 
     PASSWORD_SELECTORS = [
-        '#j_password',                  # SAP IAS confirmed pattern
+        '#j_password',                  # SAP IAS confirmed
         'input[name="j_password"]',     # SAP IAS fallback
         'input[type="password"]',
         'input[name="password"]',
@@ -64,6 +64,7 @@ class AuthManager:
     ]
 
     SUBMIT_SELECTORS = CONTINUE_SELECTORS
+
     def __init__(self):
         self.sessions_dir = config.sessions_dir
         logger.info(f"AuthManager initialized | sessions: {self.sessions_dir}")
@@ -79,15 +80,15 @@ class AuthManager:
         headless: bool = None,
     ) -> bool:
         """
-        Login cho 1 role cụ thể.
+        Login for a specific role.
 
         Args:
             role: 'requestor' | 'approver' | 'steward' | 'admin'
-            force_relogin: True = xóa session cũ và login lại
-            headless: None = dùng config, True/False = override
+            force_relogin: True = clear old session and re-login
+            headless: None = use config value, True/False = override
 
         Returns:
-            True nếu login thành công
+            True if login was successful
         """
         role = role.lower().strip()
 
@@ -114,8 +115,8 @@ class AuthManager:
         headless: bool = None,
     ) -> dict:
         """
-        Login tuần tự cho tất cả 4 roles.
-        Trả về dict kết quả: {'requestor': True, 'approver': False, ...}
+        Login sequentially for all 4 roles.
+        Returns dict of results: {'requestor': True, 'approver': False, ...}
         """
         results = {}
         for role in config.all_roles:
@@ -129,18 +130,18 @@ class AuthManager:
         return results
 
     def has_session(self, role: str) -> bool:
-        """Kiểm tra role đã có session chưa."""
+        """Check whether a session file exists for the role."""
         return self._get_session_path(role).exists()
 
     def session_status(self) -> dict:
-        """Trả về trạng thái session của 4 roles."""
+        """Return session status for all 4 roles."""
         return {
             role: self.has_session(role)
             for role in config.all_roles
         }
 
     def clear_all_sessions(self):
-        """Xóa tất cả sessions — buộc login lại."""
+        """Delete all sessions -- forces re-login on next run."""
         for role in config.all_roles:
             self._clear_session(role)
         logger.info("All sessions cleared")
@@ -151,40 +152,39 @@ class AuthManager:
 
     async def _do_login(self, browser: Browser, role: str) -> bool:
         """
-        Thực hiện login cho 1 role.
-        Nếu đã có session hợp lệ → load lại (không login).
-        Nếu chưa có → thực hiện login và lưu session.
+        Perform login for one role.
+        If valid session exists -> reload it (no login needed).
+        If no session -> perform login and save session.
         """
         creds = config.get_credentials(role)
 
         if not creds["username"] or not creds["password"]:
             logger.error(
-                f"[{role}] Credentials chưa cấu hình! "
-                f"Kiểm tra .env file."
+                f"[{role}] Credentials not configured! "
+                f"Check the .env file."
             )
             return False
 
-        # Tạo context — load session cũ nếu có
         context = await self._create_context(browser, role)
         page    = await context.new_page()
 
         try:
-            # Bước 1: Truy cập URL ứng dụng
+            # Step 1: Navigate to app URL
             app_url = config.sap_base_url
             logger.info(f"[{role}] Navigating to: {app_url}")
 
             await page.goto(app_url, wait_until="domcontentloaded",
                             timeout=config.default_timeout)
 
-            # Bước 2: Chờ redirect chain ổn định (SAP BTP hay redirect 2-3 lần)
+            # Step 2: Wait for SSO redirect chain to settle
             await self._wait_for_redirect_chain(page)
 
             current_url = page.url
             logger.info(f"[{role}] Current URL after redirects: {current_url}")
 
-            # Bước 3: Kiểm tra có đang ở login page không
+            # Step 3: Check if on login page
             if await self._is_login_page(page):
-                logger.info(f"[{role}] Login page detected — entering credentials")
+                logger.info(f"[{role}] Login page detected -- entering credentials")
                 success = await self._fill_credentials(page, creds)
 
                 if not success:
@@ -192,13 +192,13 @@ class AuthManager:
                     await self._screenshot(page, role, "fill_failed")
                     return False
 
-                # Bước 4: Submit và chờ redirect về app
+                # Step 4: Submit and wait for redirect back to app
                 await self._wait_for_app_load(page, role)
 
             else:
                 logger.info(f"[{role}] Already logged in (session reused)")
 
-            # Bước 5: Xác nhận đã vào được app
+            # Step 5: Confirm we are in the app
             if await self._verify_logged_in(page, role):
                 logger.success(f"[{role}] ✅ Login successful!")
                 await self._save_session(context, role)
@@ -219,42 +219,32 @@ class AuthManager:
 
     async def _wait_for_redirect_chain(self, page: Page):
         """
-        Chờ SAP BTP hoàn tất chuỗi redirect SSO.
-        SAP BTP thường có 2-3 redirect trước khi dừng ở login page hoặc app.
+        Wait for SAP BTP to complete its SSO redirect chain.
+        SAP BTP typically has 2-3 redirects before settling.
         """
         try:
-            # Chờ network idle — không còn request nào đang chạy
-            await page.wait_for_load_state(
-                "networkidle",
-                timeout=15000
-            )
+            await page.wait_for_load_state("networkidle", timeout=15000)
         except Exception:
-            # Timeout networkidle là bình thường với SAP — thử domcontentloaded
             try:
-                await page.wait_for_load_state(
-                    "domcontentloaded",
-                    timeout=10000
-                )
+                await page.wait_for_load_state("domcontentloaded", timeout=10000)
             except Exception:
                 pass
 
-        # Thêm delay nhỏ để đảm bảo JS redirect đã xong
+        # Small delay to ensure JS redirects are complete
         await page.wait_for_timeout(1000)
 
     async def _is_login_page(self, page: Page) -> bool:
         """
-        Nhận biết trang login SAP IDP.
-        Kiểm tra cả URL pattern và sự hiện diện của form login.
+        Detect whether current page is the SAP IDP login page.
+        Checks both URL patterns and presence of login form fields.
         """
         current_url = page.url.lower()
 
-        # Kiểm tra URL
         for pattern in self.LOGIN_URL_PATTERNS:
             if pattern in current_url:
                 logger.debug(f"Login detected via URL pattern: {pattern}")
                 return True
 
-        # Kiểm tra có username input field không
         for selector in self.USERNAME_SELECTORS:
             try:
                 el = await page.wait_for_selector(
@@ -270,13 +260,13 @@ class AuthManager:
 
     async def _fill_credentials(self, page: Page, creds: dict) -> bool:
         """
-        Điền credentials vào SAP IAS form.
-        Flow 2 bước: Email → Continue → Password → Continue
+        Fill credentials into the SAP IAS form.
+        2-step flow: Email -> Continue -> Password -> Continue
         """
         username = creds["username"]
         password = creds["password"]
 
-        # ── BƯỚC 1: Điền Email/Username ──────────────────────
+        # -- STEP 1: Fill Email/Username --
         logger.info("Step 1: Filling username...")
         username_filled = False
 
@@ -291,10 +281,9 @@ class AuthManager:
                     await el.fill(username)
                     await page.wait_for_timeout(300)
 
-                    # Xác nhận đã điền
                     val = await el.input_value()
                     if val == username:
-                        logger.info(f"Username filled: '{username}' via {selector}")
+                        logger.info(f"Username filled via {selector}")
                         username_filled = True
                         break
             except Exception as e:
@@ -305,13 +294,12 @@ class AuthManager:
             logger.error("Could not find username field!")
             return False
 
-        # ── BƯỚC 2: Click Continue (sau username) ────────────
+        # -- STEP 2: Click Continue after username --
         logger.info("Step 2: Clicking Continue after username...")
         if not await self._click_continue(page):
             logger.error("Could not click Continue after username!")
             return False
 
-        # Chờ page transition — SAP IAS load password field
         await page.wait_for_timeout(2000)
         try:
             await page.wait_for_load_state("networkidle", timeout=8000)
@@ -319,7 +307,7 @@ class AuthManager:
             pass
         await page.wait_for_timeout(500)
 
-        # ── BƯỚC 3: Điền Password ─────────────────────────────
+        # -- STEP 3: Fill Password --
         logger.info("Step 3: Filling password...")
         password_filled = False
 
@@ -344,17 +332,16 @@ class AuthManager:
             logger.error("Could not find password field!")
             return False
 
-        # ── BƯỚC 4: Click Continue (sau password) ────────────
+        # -- STEP 4: Click Continue after password --
         logger.info("Step 4: Clicking Continue after password...")
         if not await self._click_continue(page):
-            # Fallback: nhấn Enter
-            logger.warning("Continue not found — trying Enter key")
+            logger.warning("Continue not found -- trying Enter key")
             await page.keyboard.press("Enter")
 
         return True
 
     async def _click_continue(self, page: Page) -> bool:
-        """Click nút Continue của SAP IAS."""
+        """Click the SAP IAS Continue button."""
         for selector in self.CONTINUE_SELECTORS:
             try:
                 el = await page.wait_for_selector(
@@ -369,17 +356,10 @@ class AuthManager:
                 continue
         return False
 
-    async def _click_next_if_exists(self, page: Page):
-        """Deprecated — SAP IAS dùng _click_continue thay thế."""
-        pass
-
     async def _wait_for_app_load(self, page: Page, role: str):
-        """
-        Sau khi submit login, chờ SAP BTP redirect về app chính.
-        """
+        """Wait for SAP BTP to redirect back to the main app after login."""
         logger.info(f"[{role}] Waiting for app to load after login...")
         try:
-            # Chờ URL thay đổi về base URL
             await page.wait_for_url(
                 f"**{config.sap_base_url.split('//')[1].split('/')[0]}**",
                 timeout=30000
@@ -387,32 +367,26 @@ class AuthManager:
         except Exception:
             pass
 
-        # Chờ network idle
         await self._wait_for_redirect_chain(page)
         logger.info(f"[{role}] App loaded. URL: {page.url}")
 
     async def _verify_logged_in(self, page: Page, role: str) -> bool:
         """
-        Xác nhận đã login thành công.
-        Kiểm tra: không còn ở trang login, URL là app URL.
+        Confirm login was successful.
+        Checks: no longer on login page, URL is app domain.
         """
         current_url = page.url.lower()
 
-        # Nếu vẫn ở trang login → thất bại
-        still_on_login = any(
-            p in current_url for p in self.LOGIN_URL_PATTERNS
-        )
+        still_on_login = any(p in current_url for p in self.LOGIN_URL_PATTERNS)
         if still_on_login:
             logger.warning(f"[{role}] Still on login page: {current_url}")
             return False
 
-        # Nếu URL chứa base domain → thành công
         base_domain = config.sap_base_url.split("//")[-1].split("/")[0]
         if base_domain in current_url:
             logger.info(f"[{role}] On app domain ✓")
             return True
 
-        # Trường hợp không rõ → kiểm tra không còn form login
         is_still_login = await self._is_login_page(page)
         return not is_still_login
 
@@ -420,10 +394,8 @@ class AuthManager:
     # Session Management
     # =========================================================
 
-    async def _create_context(
-        self, browser: Browser, role: str
-    ) -> BrowserContext:
-        """Tạo BrowserContext, load session cũ nếu có."""
+    async def _create_context(self, browser: Browser, role: str) -> BrowserContext:
+        """Create BrowserContext, loading existing session if available."""
         options = {
             "viewport":            {"width": 1920, "height": 1080},
             "ignore_https_errors": True,
@@ -437,7 +409,7 @@ class AuthManager:
         return await browser.new_context(**options)
 
     async def _save_session(self, context: BrowserContext, role: str):
-        """Lưu cookies + localStorage vào file JSON."""
+        """Save cookies + localStorage to JSON file."""
         session_path = self._get_session_path(role)
         storage_state = await context.storage_state()
 
@@ -460,7 +432,7 @@ class AuthManager:
     # =========================================================
 
     async def _screenshot(self, page: Page, role: str, label: str):
-        """Chụp screenshot để debug."""
+        """Capture screenshot for debugging."""
         try:
             path = config.screenshots_dir / f"{role}_{label}.png"
             await page.screenshot(path=str(path), full_page=False)

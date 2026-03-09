@@ -1,48 +1,46 @@
 """
 SimpleMDG - Confirmed Selectors
-Tổng hợp tất cả selectors đã xác nhận từ UI inspection.
+All selectors verified from real UI inspection.
 """
 
-# ── Trang chủ (index.html) ─────────────────────────────────
+# -- Home Page (index.html) -------------------------------------------
 HOME = {
     "app_button":   'a[onclick="return newlogin();"]',
     "admin_button": 'a:has-text("Administration")',
 }
 
-# ── Main App (main/index.html) ─────────────────────────────
+# -- Main App (main/index.html) ----------------------------------------
 MAIN = {
-    # Welcome text — dùng để xác nhận app đã load xong
+    # Welcome text -- used to confirm app has fully loaded
     "welcome_text": '#__title3-inner',
 
     # Top navigation menu items
-    "menu_dashboard":  'span.sapMITHTextContent:has-text("Dashboard")',
-    "menu_my_request": 'span.sapMITHTextContent:has-text("My Request")',
-    "menu_my_project": 'span.sapMITHTextContent:has-text("My Project")',
-    "menu_master_data":'span.sapMITHTextContent:has-text("Master Data")',
+    "menu_dashboard":   'span.sapMITHTextContent:has-text("Dashboard")',
+    "menu_my_request":  'span.sapMITHTextContent:has-text("My Request")',
+    "menu_my_project":  'span.sapMITHTextContent:has-text("My Project")',
+    "menu_master_data": 'span.sapMITHTextContent:has-text("Master Data")',
 }
 
-# ── My Request Page ────────────────────────────────────────
+# -- My Request Page ---------------------------------------------------
 MY_REQUEST = {
     # Search field
     "search_input":  '#__xmlview2--requestHistorySearchField-I',
     "search_button": '#__xmlview2--requestHistorySearchField-search',
 
-    # Action button "..." ở cuối mỗi dòng
-    # Dùng :has-text vì ID có thể thay đổi (__clone100, __clone101...)
+    # Action button "..." at end of each row
+    # Use :has-text because IDs can change (__clone100, __clone101...)
     "action_button": 'bdi:has-text("...")',
 
     # Dropdown menu items
-    "copy_request":  'div.sapUiMnuItmTxt:has-text("Copy request")',
-    "new_request":   'button:has-text("New Request")',
+    "copy_request": 'div.sapUiMnuItmTxt:has-text("Copy request")',
+    "new_request":  'button:has-text("New Request")',
 }
 
-# ── Copy Request Form ──────────────────────────────────────
-# Fields xuất hiện sau khi click "Copy request"
+# -- Copy Request Form -------------------------------------------------
+# Fields that appear after clicking "Copy request"
 COPY_REQUEST_FORM = {
-    # Các field cần verify sau khi copy
-    "description_field": 'input[placeholder*="Description"], '
-                         'textarea[placeholder*="Description"]',
-    "priority_field":    '[id*="priority"], [id*="Priority"]',
-    "reason_field":      '[id*="reason"], [id*="Reason"]',
-    "other_reason_field":'[id*="otherReason"], [id*="OtherReason"]',
+    "description_field":  'textarea[id*="idRqDescInput"]',
+    "priority_field":     'span[id*="idPriorityCombo-labelText"]',
+    "reason_field":       'span[id*="idReasonCombo-labelText"]',
+    "other_reason_field": 'textarea[id*="area0-inner"]',
 }

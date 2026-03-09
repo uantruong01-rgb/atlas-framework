@@ -1,7 +1,7 @@
 """
-SAP BTP Test Hub - AI Agent System
-4 agents chạy tuần tự: BA → SAP Expert → Developer → QA Reviewer
-Mỗi agent dùng Groq API trực tiếp (không qua Autogen để đơn giản hơn).
+ATLAS Framework - AI Agent Pipeline
+4 agents run sequentially: BA -> SAP Expert -> Developer -> QA Reviewer
+Each agent calls Groq API directly (no Autogen, simpler architecture).
 """
 
 import json
@@ -17,14 +17,14 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from config import config
 
 
-# ── Groq API caller ────────────────────────────────────────────
+# -- Groq API caller ----------------------------------------------------
 async def call_groq(
     system_prompt: str,
     user_message: str,
     temperature: float = 0.2,
     max_tokens: int = 4000,
 ) -> str:
-    """Gọi Groq API và trả về text response."""
+    """Call Groq API and return text response."""
     llm_cfg = config.get_llm_config("groq")
 
     headers = {
@@ -36,8 +36,8 @@ async def call_groq(
         "temperature": temperature,
         "max_tokens": max_tokens,
         "messages": [
-            {"role": "system",  "content": system_prompt},
-            {"role": "user",    "content": user_message},
+            {"role": "system", "content": system_prompt},
+            {"role": "user",   "content": user_message},
         ],
     }
 
@@ -53,7 +53,7 @@ async def call_groq(
 
 
 def load_knowledge() -> str:
-    """Load SAP UI5 knowledge base làm context cho agents."""
+    """Load SAP UI5 knowledge base as context for agents."""
     kb_path = Path(__file__).parent.parent / "knowledge" / "sap_ui5_patterns.md"
     if kb_path.exists():
         return kb_path.read_text(encoding="utf-8")
@@ -61,14 +61,12 @@ def load_knowledge() -> str:
 
 
 def extract_json(text: str) -> dict | list:
-    """Extract JSON từ response của LLM (bỏ markdown fences)."""
-    # Thử parse trực tiếp
+    """Extract JSON from LLM response (strips markdown fences)."""
     try:
         return json.loads(text.strip())
     except Exception:
         pass
 
-    # Tìm JSON trong ```json ... ``` hoặc ``` ... ```
     patterns = [
         r"```json\s*([\s\S]*?)\s*```",
         r"```\s*([\s\S]*?)\s*```",
@@ -87,27 +85,25 @@ def extract_json(text: str) -> dict | list:
 
 
 def extract_python_code(text: str) -> str:
-    """Extract Python code từ response của LLM."""
-    # Tìm trong ```python ... ```
+    """Extract Python code from LLM response."""
     match = re.search(r"```python\s*([\s\S]*?)\s*```", text)
     if match:
         return match.group(1).strip()
 
-    # Tìm trong ``` ... ```
     match = re.search(r"```\s*([\s\S]*?)\s*```", text)
     if match:
         return match.group(1).strip()
 
-    # Nếu không có fence, trả về toàn bộ (đã là code)
     return text.strip()
 
 
-# ══════════════════════════════════════════════════════════════
-# AGENT 1: BA Agent — Phân tích mô tả → JSON steps
-# ══════════════════════════════════════════════════════════════
+# ══════════════════════════════════════════════════════════════════════
+# AGENT 1: BA Agent -- Analyze description -> JSON steps
+# ══════════════════════════════════════════════════════════════════════
 async def ba_agent(description: str) -> list[dict]:
     """
-    Nhận mô tả tiếng Việt/Anh, trả về danh sách steps có cấu trúc.
+    Accepts a Vietnamese or English description,
+    returns a structured list of test steps.
     """
     logger.info("🤖 BA Agent: Analyzing description...")
 
@@ -135,10 +131,11 @@ Common actions:
 - wait: wait for something to appear
 - verify: check that something exists/visible
 - select: choose from dropdown
+
 IMPORTANT RULES:
 - Do NOT include login steps (fill username, fill password, click login)
 - The system uses pre-saved sessions, so authentication is automatic
-- Start directly from: navigate to app URL → click Application button → wait for Welcome text
+- Start directly from: navigate to app URL -> click Application button -> wait for Welcome text
 - Focus only on the business workflow steps after login
 """
 
@@ -165,12 +162,12 @@ Return ONLY a JSON array of steps. Example format:
         raise
 
 
-# ══════════════════════════════════════════════════════════════
-# AGENT 2: SAP Expert Agent — Map steps → selectors
-# ══════════════════════════════════════════════════════════════
+# ══════════════════════════════════════════════════════════════════════
+# AGENT 2: SAP Expert Agent -- Map steps -> selectors
+# ══════════════════════════════════════════════════════════════════════
 async def sap_expert_agent(steps: list[dict]) -> list[dict]:
     """
-    Nhận JSON steps từ BA Agent, thêm Playwright selectors cho mỗi step.
+    Receives JSON steps from BA Agent, adds Playwright selectors to each step.
     """
     logger.info("🤖 SAP Expert Agent: Mapping selectors...")
 
@@ -195,7 +192,7 @@ Add these fields to each step:
 
 {json.dumps(steps, indent=2, ensure_ascii=False)}
 
-Use ONLY confirmed selectors from the knowledge base. 
+Use ONLY confirmed selectors from the knowledge base.
 If unsure, use the closest matching pattern.
 Return ONLY the JSON array with selectors added."""
 
@@ -213,16 +210,16 @@ Return ONLY the JSON array with selectors added."""
         raise
 
 
-# ══════════════════════════════════════════════════════════════
-# AGENT 3: Developer Agent — Sinh Playwright Python code
-# ══════════════════════════════════════════════════════════════
+# ══════════════════════════════════════════════════════════════════════
+# AGENT 3: Developer Agent -- Generate Playwright Python code
+# ══════════════════════════════════════════════════════════════════════
 async def developer_agent(
     steps_with_selectors: list[dict],
     test_id: str,
     description: str,
 ) -> str:
     """
-    Nhận steps có selectors, sinh Playwright Python test code.
+    Receives steps with selectors, generates a complete Playwright Python test.
     """
     logger.info("🤖 Developer Agent: Generating Python code...")
 
@@ -241,16 +238,16 @@ CODE REQUIREMENTS:
    storage_state=str(config.sessions_dir / "role_session.json")
 3. After loading session, go directly to app URL - session handles auth automatically
 4. Always wait for app load: await page.wait_for_selector('#__title3-inner', state="visible", timeout=60000)
-5. For filling inputs: 
+5. For filling inputs:
    await page.locator('REAL_SELECTOR').first.click()
    await page.keyboard.press("Control+A")
    await page.locator('REAL_SELECTOR').first.fill("value")
 6. For network wait: await page.wait_for_load_state("networkidle", timeout=15000)
-7. For action menu "...": 
+7. For action menu "...":
    buttons = await page.query_selector_all('bdi:has-text("...")')
    await buttons[0].click()
 8. Screenshots: await page.screenshot(path=str(config.screenshots_dir / "stepN_name.png"))
-9. NEVER use placeholder selectors like "username selector" - use ONLY confirmed selectors from knowledge base
+9. NEVER use placeholder selectors - use ONLY confirmed selectors from knowledge base
 10. NEVER implement username/password login - session file handles this
 11. sys.path: sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
@@ -273,26 +270,21 @@ async def test_TCXXX():
         )
         page = await context.new_page()
         try:
-            # STEP 1: Go to home page (session auto-handles auth)
             logger.info("Step 1: Navigate to home")
             await page.goto(config.sap_base_url)
             await page.wait_for_load_state("networkidle", timeout=15000)
 
-            # STEP 2: Click Application button
             logger.info("Step 2: Click Application")
             await page.locator('a[onclick="return newlogin();"]').first.click()
 
-            # STEP 3: Wait for app load (Welcome text)
             logger.info("Step 3: Wait for app load")
             await page.wait_for_selector('#__title3-inner', state="visible", timeout=60000)
             logger.success("App loaded!")
 
-            # STEP 4: Click My Request menu
             logger.info("Step 4: My Request")
             await page.locator('span.sapMITHTextContent:has-text("My Request")').first.click()
             await page.wait_for_load_state("networkidle", timeout=15000)
 
-            # STEP 5: Search CR
             logger.info("Step 5: Search CR")
             await page.locator('#__xmlview2--requestHistorySearchField-I').first.click()
             await page.keyboard.press("Control+A")
@@ -300,17 +292,14 @@ async def test_TCXXX():
             await page.keyboard.press("Enter")
             await page.wait_for_load_state("networkidle", timeout=15000)
 
-            # STEP 6: Click action menu
             logger.info("Step 6: Action menu")
             buttons = await page.query_selector_all('bdi:has-text("...")')
             await buttons[0].click()
 
-            # STEP 7: Copy request
             logger.info("Step 7: Copy request")
             await page.locator('div.sapUiMnuItmTxt:has-text("Copy request")').first.click()
             await page.wait_for_load_state("networkidle", timeout=15000)
 
-            # STEP 8: Verify fields
             logger.info("Step 8: Verify")
             await page.wait_for_selector('textarea[id*="idRqDescInput"]', state="visible", timeout=10000)
             logger.success("TC001 PASSED!")
@@ -353,12 +342,12 @@ Add screenshots at key points."""
     return code
 
 
-# ══════════════════════════════════════════════════════════════
-# AGENT 4: QA Reviewer Agent — Review và fix code
-# ══════════════════════════════════════════════════════════════
+# ══════════════════════════════════════════════════════════════════════
+# AGENT 4: QA Reviewer Agent -- Review and fix code
+# ══════════════════════════════════════════════════════════════════════
 async def qa_reviewer_agent(code: str, steps: list[dict]) -> str:
     """
-    Review code từ Developer Agent, fix lỗi và cải thiện.
+    Reviews code from Developer Agent, fixes errors and improves quality.
     """
     logger.info("🤖 QA Reviewer Agent: Reviewing code...")
 
@@ -378,19 +367,19 @@ CHECK FOR:
 COMMON FIXES NEEDED:
 - FIRST CHECK: sys.path must be exactly:
   sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-  File is at: projects/generated/test_xxx.py  (2 levels from root)
-  So parent.parent.parent = D:\sap-test-hub (root) ✓
-  NEVER use parent.parent.parent.parent (that goes above root) ✗
+  File is at: projects/generated/test_xxx.py (2 levels from root)
+  So parent.parent.parent = D:\\sap-test-hub (root) ✓
+  NEVER use parent.parent.parent.parent ✗
+
 - Replace: await page.wait_for_selector('bdi:has-text("...")')
   With:     buttons = await page.query_selector_all('bdi:has-text("...")')
             await buttons[0].click()
-- sys.path: generated files are at projects/tc_generated/ (2 levels deep from root)
-  So use: sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-  NOT:    sys.path.insert(0, str(Path(__file__).parent.parent.parent))
+
 - Fix screenshot path: use config.screenshots_dir not hardcoded paths
+
 - Replace: await page.wait_for_text(selector, timeout=X)
   With:     await page.wait_for_selector(selector, state="visible", timeout=X)
-  
+
 - Replace: await page.wait_network_idle()
   With:     await page.wait_for_load_state("networkidle", timeout=15000)
 
@@ -401,11 +390,6 @@ COMMON FIXES NEEDED:
   With:     await page.locator(selector).first.click()
             await page.keyboard.press("Control+A")
             await page.locator(selector).first.fill(value)
-- Replace: await page.wait_for_text(selector, timeout=X)
-  With:     await page.wait_for_selector(selector, state="visible", timeout=X)
-
-- Replace: await page.wait_network_idle()
-  With:     await page.wait_for_load_state("networkidle", timeout=15000)
 
 Output ONLY the corrected Python code. No explanation, no markdown fences."""
 
@@ -425,32 +409,30 @@ Return ONLY the corrected Python code (no markdown fences, no explanation)."""
         max_tokens=4000
     )
 
-    # QA agent trả về raw code (đã bảo không dùng fences)
-    # Nhưng vẫn extract phòng trường hợp nó dùng fences
     final_code = extract_python_code(response)
     logger.success(f"QA Reviewer Agent: Final code {len(final_code.splitlines())} lines")
     return final_code
 
 
-# ══════════════════════════════════════════════════════════════
-# ORCHESTRATOR — Chạy 4 agents tuần tự
-# ══════════════════════════════════════════════════════════════
+# ══════════════════════════════════════════════════════════════════════
+# ORCHESTRATOR -- Run all 4 agents sequentially
+# ══════════════════════════════════════════════════════════════════════
 async def generate_test(
     description: str,
     test_id: str = "TC_AUTO",
-    on_progress=None,          # callback(step, message) cho Streamlit
+    on_progress=None,          # callback(step, message) for Streamlit UI
 ) -> dict:
     """
-    Chạy pipeline 4 agents và trả về kết quả đầy đủ.
+    Run the 4-agent pipeline and return full results.
 
     Returns:
         {
             "test_id": str,
             "description": str,
-            "steps": list,           # từ BA Agent
-            "steps_with_selectors": list,  # từ SAP Expert
-            "code_raw": str,         # từ Developer Agent
-            "code_final": str,       # từ QA Reviewer (sẵn sàng chạy)
+            "steps": list,
+            "steps_with_selectors": list,
+            "code_raw": str,
+            "code_final": str,
             "success": bool,
             "error": str | None,
         }
@@ -472,24 +454,24 @@ async def generate_test(
             on_progress(step, message)
 
     try:
-        # ── Agent 1: BA ──────────────────────────────────
-        progress(1, "BA Agent: Phân tích mô tả...")
+        # -- Agent 1: BA ------------------------------------------------
+        progress(1, "BA Agent: Analyzing description...")
         result["steps"] = await ba_agent(description)
 
-        # ── Agent 2: SAP Expert ──────────────────────────
+        # -- Agent 2: SAP Expert ----------------------------------------
         progress(2, "SAP Expert: Mapping selectors...")
         result["steps_with_selectors"] = await sap_expert_agent(result["steps"])
 
-        # ── Agent 3: Developer ───────────────────────────
-        progress(3, "Developer: Sinh Python code...")
+        # -- Agent 3: Developer -----------------------------------------
+        progress(3, "Developer: Generating Python code...")
         result["code_raw"] = await developer_agent(
             result["steps_with_selectors"],
             test_id,
             description,
         )
 
-        # ── Agent 4: QA Reviewer ─────────────────────────
-        progress(4, "QA Reviewer: Review và fix code...")
+        # -- Agent 4: QA Reviewer ---------------------------------------
+        progress(4, "QA Reviewer: Reviewing and fixing code...")
         result["code_final"] = await qa_reviewer_agent(
             result["code_raw"],
             result["steps_with_selectors"],
@@ -506,14 +488,14 @@ async def generate_test(
     return result
 
 
-# ── Quick test ─────────────────────────────────────────────────
+# -- Quick test ---------------------------------------------------------
 if __name__ == "__main__":
     async def main():
         description = """
-        Requestor login vào SimpleMDG. Click Application để vào main app.
-        Chờ Welcome text xuất hiện. Click menu My Request.
-        Nhập CR0000015077 vào ô tìm kiếm. Click action button (...) cuối dòng.
-        Chọn Copy request từ dropdown. Verify form có các fields:
+        Requestor logs into SimpleMDG. Click Application to enter the main app.
+        Wait for Welcome text to appear. Click My Request menu.
+        Enter CR0000015077 into the search field. Click action button (...) at end of row.
+        Select Copy request from the dropdown. Verify the form has the fields:
         Description, Priority, Reason, Other reason.
         """
 
@@ -528,8 +510,7 @@ if __name__ == "__main__":
             print("="*60)
             print(result["code_final"])
 
-            # Lưu file
-            out_path = Path("projects/tc_generated/test_generated.py")
+            out_path = Path("projects/generated/test_generated.py")
             out_path.parent.mkdir(parents=True, exist_ok=True)
             out_path.write_text(result["code_final"], encoding="utf-8")
             print(f"\n✅ Saved to: {out_path}")
