@@ -1,9 +1,42 @@
-﻿.env
-.venv/
+﻿# Credentials & sensitive data
+.env
+sessions/
+*.json
+
+# Python
 __pycache__/
 *.pyc
-sessions/
+*.pyo
+.venv/
+*.egg-info/
+
+# Test outputs
+reports/screenshots/*.png
 reports/videos/
-reports/screenshots/
+reports/html/
 logs/
-.pytest_cache/
+
+# IDE
+.vscode/settings.json
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+```
+
+> ⚠️ **Quan trọng:** File `.env` chứa passwords và API keys — **KHÔNG BAO GIỜ** commit lên GitHub!
+
+---
+
+### Bước 5: Personal Access Token (thay password)
+
+GitHub không còn cho dùng password khi push. Cần tạo token:
+
+1. GitHub → **Settings** (avatar góc phải)
+2. **Developer settings** → **Personal access tokens** → **Tokens (classic)**
+3. **Generate new token**:
+```
+   Note: atlas-framework
+   Expiration: 90 days
+   Scopes: ✅ repo (full)
